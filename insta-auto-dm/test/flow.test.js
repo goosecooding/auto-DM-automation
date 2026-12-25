@@ -6,7 +6,8 @@ const { GET, POST } = await import("../api/webhook.js");
 const { messages } = await import("../messages.js");
 const { forgetSheet } = await import("../lib/resources.js");
 const LINK = "https://drive.test/roadmap";
-const SHEET = `keyword,link,message\r\n"roadmap, رودماب",${LINK},"Here, ""enjoy"""\r\ncode،كود,https://github.test/code,\r\nunfinished,,\r\n`;
+const REEL = "https://www.instagram.com/reel/ABC/?igsh=x";
+const SHEET = `keyword,link,message,reel\r\n"roadmap, رودماب",${LINK},"Here, ""enjoy""",${REEL}\r\ncode،كود,https://github.test/code,,${REEL}\r\nunfinished,,\r\nroadmap,https://other.test/reel2,,https://www.instagram.com/p/XYZ/\r\noff,https://off.test,,\r\n`;
 
 let calls, follows, dmFails, sheet;
 beforeEach(() => { calls = []; follows = false; dmFails = false; sheet = SHEET; forgetSheet(); console.error = () => {}; });
@@ -16,6 +17,7 @@ globalThis.fetch = async (url, o) => {
   calls.push(c);
   const json = (d, s = 200) => new Response(JSON.stringify(d), { status: s });
   if (c.path.startsWith("/ME?")) return json({ username: "tester" });
+  if (c.path.includes("fields=shortcode")) return json({ shortcode: { "/M2": "XYZ", "/M3": "NOPE" }[c.path.slice(0, 3)] ?? "ABC" });
   if (c.path.includes("is_user_follow_business")) return follows === "error" ? json({ error: { message: "consent" } }, 400) : json({ is_user_follow_business: follows });
   if (dmFails && c.path === "/ME/messages") return json({ error: { message: "already replied" } }, 400);
   return json({ id: "1" });
@@ -24,10 +26,11 @@ const post = (entry, secret = "s3cret") => {
   const body = JSON.stringify({ object: "instagram", entry: [{ id: "ME", ...entry }] });
   return POST(new Request("http://x/api/webhook", { method: "POST", body, headers: { "x-hub-signature-256": "sha256=" + createHmac("sha256", secret).update(body).digest("hex") } }));
 };
-const comment = (text, from = "U1") => post({ changes: [{ field: "comments", value: { id: "C1", text, from: { id: from }, media: { id: "M1" } } }] });
+const comment = (text, from = "U1", media = "M1") => post({ changes: [{ field: "comments", value: { id: "C1", text, from: { id: from }, media: { id: media } } }] });
 const dm = (e) => post({ messaging: [{ sender: { id: "U1" }, ...e }] });
-const press = () => dm({ postback: { payload: "LINK:roadmap" } });
+const press = () => dm({ postback: { payload: "LINK:ABC:roadmap" } });
 const sent = () => JSON.stringify(calls.filter((c) => c.path === "/ME/messages"));
+const paths = () => calls.map((c) => c.path).filter((p) => !p.includes("shortcode"));
 
 test("Meta handshake", async () => {
   assert.equal(await (await GET(new Request("http://x/?hub.verify_token=vt&hub.challenge=42"))).text(), "42");
@@ -39,8 +42,8 @@ test("fake requests are rejected", async () => {
 });
 test("comment gets one DM and one public reply, without the link", async () => {
   await comment("نحب الرودماب!! 🔥");
-  assert.deepEqual(calls.map((c) => c.path), ["/ME/messages", "/C1/replies"]);
-  assert.equal(calls[0].body.recipient.comment_id, "C1");
+  assert.deepEqual(paths(), ["/ME/messages", "/C1/replies"]);
+  assert.equal(calls.find((c) => c.path === "/ME/messages").body.recipient.comment_id, "C1");
   assert.ok(!sent().includes(LINK));
 });
 test("unrelated words and my own comments do nothing", async () => {
@@ -49,7 +52,7 @@ test("unrelated words and my own comments do nothing", async () => {
 });
 test("same comment delivered twice: no second public reply", async () => {
   dmFails = true; await comment("ROADMAP");
-  assert.deepEqual(calls.map((c) => c.path), ["/ME/messages"]);
+  assert.deepEqual(paths(), ["/ME/messages"]);
 });
 test("not following: gets the link AND a friendly follow note, in one DM", async () => {
   await press();
@@ -70,8 +73,8 @@ test("typing the keyword works, normal chat and echoes are ignored", async () =>
   await dm({ message: { text: "your roadmap video was great" } });
   await dm({ message: { text: "roadmap", is_echo: true } });
   assert.equal(calls.length, 0);
-  await dm({ message: { text: "Roadmap" } });
-  assert.ok(sent().includes(LINK));
+  await dm({ message: { text: "Roadmap" } }); // typed, so no reel: the newest row wins
+  assert.ok(sent().includes("https://other.test/reel2"));
 });
 test("each keyword sends its own link, with the default text when the cell is empty", async () => {
   await dm({ message: { text: "كود" } });
@@ -86,4 +89,15 @@ test("unfinished rows are ignored, and a broken sheet sends nothing wrong", asyn
   await comment("unfinished"); assert.equal(calls.length, 0);
   sheet = null; forgetSheet();
   assert.equal((await comment("roadmap")).status, 200); assert.equal(calls.length, 0);
+});
+test("same keyword on two reels: each reel's button sends its own link", async () => {
+  await comment("roadmap", "U1", "M2");
+  const payload = calls.find((c) => c.path === "/ME/messages").body.message.attachment.payload.buttons[0].payload;
+  assert.equal(payload, "LINK:XYZ:roadmap");
+  calls = []; await dm({ postback: { payload } });
+  assert.ok(sent().includes("https://other.test/reel2") && !sent().includes(LINK));
+});
+test("keyword on a reel not in the sheet, or a row with no reel, does nothing", async () => {
+  await comment("roadmap", "U1", "M3"); await comment("off"); await dm({ message: { text: "off" } });
+  assert.ok(!calls.some((c) => c.path === "/ME/messages"));
 });

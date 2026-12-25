@@ -8,7 +8,7 @@ digital products in the DMs. Turn off other comment-to-DM tools on the same acco
 
 ## 1. Your resources: a Google Sheet
 1. Create a Google Sheet and import `sheet-template.csv` (File > Import).
-2. One row per resource: `keyword`, `link`, `message` (optional). Several keywords? Separate them with commas.
+2. One row per resource: `keyword`, `link`, `message` (optional), `reel` (the reel link; empty = that row is off). Several keywords? Separate them with commas.
 3. File > Share > Publish to web > pick the sheet > **CSV** > Publish. That link is your `SHEET_CSV_URL`.
 
 New reel = new row. No code, no redeploy. Google can take a few minutes to publish a change.

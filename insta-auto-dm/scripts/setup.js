@@ -12,10 +12,11 @@ const commands = {
       try {
         const rows = await getResources();
         console.log(`Sheet works, ${rows.length} resource(s) ready:`);
-        for (const r of rows) console.log(`  ${r.keywords.join(" / ")} -> ${r.link}`);
+        for (const r of rows) console.log(`  ${r.keywords.join(" / ")} -> ${r.link} | ${r.reels.length ? "reel " + r.reels.join(", ") : "OFF (no reel)"}`);
         if (!rows.length) bad.push("the sheet has no complete row yet (keyword + real link)");
         for (const [n, r] of rows.entries()) {
-          for (const k of r.keywords) if (rows.slice(0, n).some((x) => isExactly(k, x.keywords))) bad.push(`"${k}" is used twice: only the first row will be sent`);
+          if (r.reelCell && !r.reels.length) bad.push(`"${r.keywords[0]}": can't read the reel link. Copy it from instagram.com, it should look like instagram.com/reel/ABC123`);
+          for (const k of r.keywords) if (rows.slice(0, n).some((x) => isExactly(k, x.keywords) && x.reels.some((c) => r.reels.includes(c)))) bad.push(`"${k}" is used twice on the same reel: only the first row will be sent`);
           if ((r.message || m.defaultLinkText).length + m.followNote.length > 630) bad.push(`message too long for "${r.keywords[0]}"`);
         }
       } catch (e) { bad.push(e.message); }

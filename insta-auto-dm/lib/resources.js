@@ -1,5 +1,5 @@
 // Reads your Google Sheet (published as CSV). Row 1 is the header, then:
-// keyword(s) | link | message (optional)
+// keyword(s) | link | message (optional) | reel link (empty = off)
 const FRESH_MS = 60_000;
 let cache = { rows: null, at: 0 };
 
@@ -21,13 +21,18 @@ function parseCsv(text) {
   return rows;
 }
 
+// instagram.com/reel/ABC123/?igsh=... -> ABC123. Share links (/share/...) hide the real code.
+const REEL = /instagram\.com\/(?:(?!share\/)[\w.]+\/)?(?:reels?|p|tv)\/([\w-]+)/g;
+
 export function toResources(csv) {
   if (/^\s*</.test(csv)) throw new Error("that link is a web page, not a CSV. Publish the sheet as CSV");
   return parseCsv(csv).slice(1)
-    .map(([keyword = "", link = "", message = ""]) => ({
+    .map(([keyword = "", link = "", message = "", reel = ""]) => ({
       keywords: keyword.split(/[,،]/).map((k) => k.trim()).filter(Boolean),
       link: link.trim(),
       message: message.trim(),
+      reels: [...reel.matchAll(REEL)].map((m) => m[1]),
+      reelCell: reel.trim(),
     }))
     // Half-written rows are skipped, so you can edit the sheet while it's live
     .filter((r) => r.keywords.length && /^https?:\/\/\S+$/.test(r.link) && !r.link.includes("CHANGE-ME"));
