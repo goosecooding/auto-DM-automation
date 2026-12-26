@@ -49,19 +49,17 @@ export async function onMessage(event) {
   else if (payload) console.error(`no row in the sheet for "${word}" anymore`);
 }
 
-/** Everyone gets the link. People who don't follow yet also get a friendly invitation. */
+/** Everyone gets the link. People who don't follow yet then get a friendly invitation. */
 async function deliver(userId, a) {
-  let text = a.message || m.defaultLinkText;
-  const buttons = [open(m.linkButton, a.link)];
+  const to = { id: userId };
+  await send(to, withButtons(a.message || m.defaultLinkText, [open(m.linkButton, a.link)]));
+
   try {
     const { is_user_follow_business: follows } = await ig(`/${userId}?fields=is_user_follow_business`);
-    if (follows === false) {
-      const { username } = await getMe();
-      text += `\n\n${m.followNote}`;
-      buttons.push(open(m.profileButton, `https://www.instagram.com/${username}/`));
-    }
+    if (follows !== false) return;
+    const { username } = await getMe();
+    await send(to, withButtons(m.followNote, [open(m.profileButton, `https://www.instagram.com/${username}/`)]));
   } catch (err) {
-    console.error("follow check failed, sending the link anyway:", err.message);
+    console.error("link sent, but not the follow message:", err.message);
   }
-  await send({ id: userId }, withButtons(text, buttons));
 }

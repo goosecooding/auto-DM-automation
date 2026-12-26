@@ -29,6 +29,7 @@ const post = (entry, secret = "s3cret") => {
 const comment = (text, from = "U1", media = "M1") => post({ changes: [{ field: "comments", value: { id: "C1", text, from: { id: from }, media: { id: media } } }] });
 const dm = (e) => post({ messaging: [{ sender: { id: "U1" }, ...e }] });
 const press = () => dm({ postback: { payload: "LINK:ABC:roadmap" } });
+const NOTE = JSON.stringify(messages.followNote).slice(1, -1); // as it appears inside sent()
 const sent = () => JSON.stringify(calls.filter((c) => c.path === "/ME/messages"));
 const paths = () => calls.map((c) => c.path).filter((p) => !p.includes("shortcode"));
 
@@ -54,19 +55,20 @@ test("same comment delivered twice: no second public reply", async () => {
   dmFails = true; await comment("ROADMAP");
   assert.deepEqual(paths(), ["/ME/messages"]);
 });
-test("not following: gets the link AND a friendly follow note, in one DM", async () => {
+test("not following: gets the link, then the follow note in a second DM", async () => {
   await press();
-  const dms = calls.filter((c) => c.path === "/ME/messages");
-  assert.equal(dms.length, 1);
-  assert.ok(sent().includes(LINK) && sent().includes(messages.followNote) && sent().includes("instagram.com/tester"));
+  const dms = calls.filter((c) => c.path === "/ME/messages").map((c) => JSON.stringify(c.body));
+  assert.equal(dms.length, 2);
+  assert.ok(dms[0].includes(LINK) && !dms[0].includes(NOTE));
+  assert.ok(dms[1].includes(NOTE) && dms[1].includes("instagram.com/tester"));
 });
 test("already following: link only, no follow note", async () => {
   follows = true; await press();
-  assert.ok(sent().includes(LINK) && !sent().includes(messages.followNote));
+  assert.ok(sent().includes(LINK) && !sent().includes(NOTE));
 });
 test("follow check fails: the link still goes out", async () => {
   follows = "error"; await press();
-  assert.ok(sent().includes(LINK) && !sent().includes(messages.followNote));
+  assert.ok(sent().includes(LINK) && !sent().includes(NOTE));
 });
 test("typing the keyword works, normal chat and echoes are ignored", async () => {
   follows = true;

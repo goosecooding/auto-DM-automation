@@ -17,6 +17,6 @@ export const messages = {
 
   // Added under the link, only for people who don't follow yet.
   // Keep it an invitation. Never "follow first" or "follow to get it".
-  followNote: "وإذا عجبك المحتوى، دير فولو باش ما يفوتكش الجديد 🙏",
+  followNote: "نشاركو دايما محتوى جديد باش تتعلم وتطور روحك في البرمجة 🚀\n\nإذا عجبك المحتوى، دير فولو باش ما يفوتك والو 🙏",
   profileButton: "شوف الحساب",
 };
